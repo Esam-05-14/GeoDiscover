@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowLeft, MapPin, Trash2, Info, X, Scroll, MapIcon, Bookmark, Check } from 'lucide-react';
+import { ArrowLeft, MapPin, Trash2, Info, X, Scroll, MapIcon, Check } from 'lucide-react';
 import axios from '../axios';
 
 // --- THE SORTABLE CARD COMPONENT ---

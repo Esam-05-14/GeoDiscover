@@ -382,6 +382,7 @@ export default function MapExplorer() {
                     onMoveEnd={(e) => {
                         setMapZoom(e.target.getZoom());
                         const bounds = e.target.getBounds();
+                        if (!bounds) return;
                         setMapBounds({
                             n: bounds.getNorth(),
                             s: bounds.getSouth(),

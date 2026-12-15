@@ -16,6 +16,7 @@ interface AuthContextType {
     user: User | null;
     loading: boolean;
     login: (email: string, password: string) => Promise<void>;
+    register: (name: string, email: string, password: string, confirmation: string) => Promise<void>;
     logout: () => Promise<void>;
 }
 
@@ -44,12 +45,17 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
         checkUser();
     }, []);
 
-    const login = async (email: string, password: string): Promise<void> => {
+    const authenticate = async (path: '/login' | '/register', data: Record<string, string>) => {
         await axios.get('/sanctum/csrf-cookie');
-        await axios.post('/login', { email, password });
+        await axios.post(path, data);
         const response = await axios.get<User>('/api/user');
         setUser(response.data);
     };
+
+    const login = (email: string, password: string) => authenticate('/login', { email, password });
+
+    const register = (name: string, email: string, password: string, confirmation: string) =>
+        authenticate('/register', { name, email, password, password_confirmation: confirmation });
 
     const logout = async (): Promise<void> => {
         await axios.post('/logout');
@@ -57,7 +63,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     };
 
     return (
-        <AuthContext.Provider value={{ user, login, logout, loading }}>
+        <AuthContext.Provider value={{ user, login, register, logout, loading }}>
             {!loading && children}
         </AuthContext.Provider>
     );

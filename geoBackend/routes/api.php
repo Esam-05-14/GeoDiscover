@@ -4,11 +4,6 @@ use App\Http\Controllers\CollectionsController;
 use App\Http\Controllers\SavedFactController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Auth\GoogleAuthController;
-
-Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect']);
-Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback']);
-// Public routes (if you have any, like public maps or stats, go here)
 
 // Protected routes (User must be logged in via Sanctum)
 Route::middleware(['auth:sanctum'])->group(function () {

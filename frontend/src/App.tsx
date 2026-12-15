@@ -17,7 +17,8 @@ export default function App() {
       <AuthProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/login" element={<Login />} />
+            <Route path="/login" element={<Login key="login" />} />
+            <Route path="/register" element={<Login key="register" registering />} />
             <Route path="/" element={<Navigate to="/login" replace />} />
 
             <Route element={<ProtectedRoute />}>
