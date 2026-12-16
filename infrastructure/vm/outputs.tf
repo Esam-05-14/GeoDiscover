@@ -27,3 +27,23 @@ output "subnet_id" {
   description = "Resource ID of the application subnet"
   value       = azurerm_subnet.app.id
 }
+
+output "public_ip_address" {
+  description = "Public IPv4 address of GeoDiscover"
+  value       = azurerm_public_ip.geo.ip_address
+}
+
+output "public_dns_name" {
+  description = "Public DNS hostname of GeoDiscover"
+  value       = azurerm_public_ip.geo.fqdn
+}
+
+output "private_ip_address" {
+  description = "Private IP address of the VM interface"
+  value       = azurerm_network_interface.geo.private_ip_address
+}
+
+output "network_interface_id" {
+  description = "ID of the VM network interface"
+  value       = azurerm_network_interface.geo.id
+}

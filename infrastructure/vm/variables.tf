@@ -31,3 +31,8 @@ variable "subnet_address_prefixes" {
   type        = list(string)
   default     = ["10.0.1.0/24"]
 }
+
+variable "dns_label" {
+  description = "Unique DNS label for the public IP"
+  type        = string
+}
