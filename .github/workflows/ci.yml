@@ -65,10 +65,17 @@ jobs:
   images:
     needs: [backend, frontend]
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
     env:
       IMAGE_TAG: ${{ github.sha }}
       GEO_MYSQL_PASSWORD: disposable_ci_user
       GEO_MYSQL_ROOT_PASSWORD: disposable_ci_root
+      VITE_MAPBOX_TOKEN: ${{ vars.VITE_MAPBOX_TOKEN }}
+    
     steps:
       - uses: actions/checkout@v4
       - name: Generate a temporary Laravel key
@@ -77,6 +84,26 @@ jobs:
         run: docker compose up --build --wait --wait-timeout 180
       - name: Check React, Laravel and MySQL together
         run: python3 .github/scripts/smoke.py
+      - name: Log in to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag and push Docker images
+        if: github.event_name == 'push'
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+
+          API_IMAGE="ghcr.io/$OWNER/geodiscover-api:sha-$IMAGE_TAG"
+          WEB_IMAGE="ghcr.io/$OWNER/geodiscover-web:sha-$IMAGE_TAG"
+
+          docker tag "geodiscover-api:$IMAGE_TAG" "$API_IMAGE"
+          docker tag "geodiscover-web:$IMAGE_TAG" "$WEB_IMAGE"
+
+          docker push "$API_IMAGE"
+          docker push "$WEB_IMAGE"
       - name: Show container logs on failure
         if: failure()
         run: docker compose logs --tail 60 api web
