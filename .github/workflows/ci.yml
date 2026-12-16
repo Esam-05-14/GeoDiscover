@@ -102,8 +102,9 @@ jobs:
           docker tag "geodiscover-api:$IMAGE_TAG" "$API_IMAGE"
           docker tag "geodiscover-web:$IMAGE_TAG" "$WEB_IMAGE"
 
-          docker push "$API_IMAGE"
-          docker push "$WEB_IMAGE"
+          docker push --platform linux/amd64 "$API_IMAGE"
+          docker push --platform linux/amd64 "$WEB_IMAGE"
+      
       - name: Show container logs on failure
         if: failure()
         run: docker compose logs --tail 60 api web
