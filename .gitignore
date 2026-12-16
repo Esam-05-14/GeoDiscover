@@ -2,3 +2,16 @@
 
 /geoBackend/.env
 /frontend/.env
+
+# OpenTofu
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+crash.log
+crash.*.log
+
+# Private keys
+*.pem
+*.key
