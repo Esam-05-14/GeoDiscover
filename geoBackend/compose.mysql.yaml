@@ -1,0 +1,21 @@
+name: geodiscover-local
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3307:3306"
+    environment:
+      MYSQL_DATABASE: geodiscover
+      MYSQL_USER: geo
+      MYSQL_PASSWORD: ${GEO_MYSQL_PASSWORD:?Run php setup-mysql.php first}
+      MYSQL_ROOT_PASSWORD: ${GEO_MYSQL_ROOT_PASSWORD:?Run php setup-mysql.php first}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -ugeo geodiscover -e 'SELECT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  mysql-data:

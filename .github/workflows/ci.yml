@@ -1,0 +1,85 @@
+name: GeoDiscover CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: geoBackend
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: geo_testing
+          MYSQL_USER: geo_test
+          MYSQL_PASSWORD: test_only
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysql -h127.0.0.1 -ugeo_test -ptest_only geo_testing -e 'SELECT 1'"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_DATABASE: geo_testing
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USERNAME: geo_test
+      DB_PASSWORD: test_only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_mysql, pdo_sqlite, mbstring
+          coverage: none
+      - run: cp .env.example .env
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - run: php artisan key:generate
+      - run: vendor/bin/phpunit
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  images:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    env:
+      IMAGE_TAG: ${{ github.sha }}
+      GEO_MYSQL_PASSWORD: disposable_ci_user
+      GEO_MYSQL_ROOT_PASSWORD: disposable_ci_root
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate a temporary Laravel key
+        run: echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - name: Build both images and start the isolated stack
+        run: docker compose up --build --wait --wait-timeout 180
+      - name: Check React, Laravel and MySQL together
+        run: python3 .github/scripts/smoke.py
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose logs --tail 60 api web
+      - name: Stop the disposable CI stack
+        if: always()
+        run: docker compose down --volumes

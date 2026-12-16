@@ -29,10 +29,10 @@ GeoDiscover is a full-stack, interactive map exploration application that allows
 
 **Backend:**
 
-* Laravel 11 (PHP)
+* Laravel 13 (PHP)
 * Laravel Sanctum (API Authentication / Stateful Cookies)
 * Laravel Socialite (Google OAuth)
-* SQLite / MySQL
+* MySQL 8.4
 
 **External APIs:**
 
@@ -48,59 +48,39 @@ GeoDiscover is a full-stack, interactive map exploration application that allows
 
 Before you begin, ensure you have the following installed:
 
-* [Node.js](https://nodejs.org/) (v18 or higher)
-* [PHP](https://www.php.net/) (v8.2 or higher) & [Composer](https://getcomposer.org/)
+* [Node.js](https://nodejs.org/) (v24)
+* [PHP](https://www.php.net/) (v8.5 with pdo_mysql and pdo_sqlite), Docker Desktop in Linux container mode & [Composer](https://getcomposer.org/)
 * A Mapbox Account & API Token
 * A Google Cloud Console Project (for OAuth Client ID & Secret)
 
 ### 1. Backend Setup (Laravel)
 
-Navigate to the backend directory and install PHP dependencies:
+From the repository root, for a **fresh clone** run the following in PowerShell.
 
-```bash
-cd backend
+```powershell
+Set-Location geoBackend
 composer install
-
-```
-
-Duplicate the `.env.example` file and rename it to `.env`, then generate your application key:
-
-```bash
-cp .env.example .env
+Copy-Item .env.example .env
 php artisan key:generate
-
 ```
 
-Configure your `.env` file with your database and Google OAuth credentials:
+For an **existing SQLite installation**, enter `geoBackend` and keep your current `.env` and application key. Stop Laravel and queue workers so there are no writes during the copy. Start Docker Desktop. In either case run
 
-```env
-DB_CONNECTION=sqlite # Or mysql if preferred
-
-FRONTEND_URL=http://localhost:5173
-SESSION_DOMAIN=localhost
-SANCTUM_STATEFUL_DOMAINS=localhost:5173
-
-GOOGLE_CLIENT_ID=your_google_client_id
-GOOGLE_CLIENT_SECRET=your_google_client_secret
-GOOGLE_REDIRECT_URI=http://localhost:8000/auth/google/callback
-
+```powershell
+php setup-mysql.php
+php artisan migrate:status
+php artisan serve --host=localhost --port=8000
 ```
 
-Run the database migrations and seed the database (optional):
+The setup starts MySQL 8.4 on loopback port 3307 with a named volume. It generates local credentials in the ignored `.env.mysql-local` file. Keep this file private and retain it with the volume. Re-run the setup to start the service again. To stop it without deleting data, run `docker compose --env-file .env.mysql-local -f compose.mysql.yaml stop`. Removing the Docker volume deletes the MySQL data.
 
-```bash
-php artisan migrate
+When switching from SQLite, setup copies users, collections and saved facts into an empty database. It checks every field before changing the local `.env`. Sessions, caches and temporary tokens are excluded. Sign in again and check your collections. The original SQLite file remains unchanged. To return to that snapshot stop the app, set `DB_CONNECTION=sqlite`, remove the `DB_DATABASE` line and restart. Changes made in MySQL are not synced back.
 
-```
+For Google sign-in, fill in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` locally and register `http://localhost:8000/api/auth/google/callback` with Google. Use `http://localhost:5173` for React.
 
-Start the Laravel development server:
+### Automated checks
 
-```bash
-php artisan serve
-
-```
-
-*Note: The backend must run on `http://localhost:8000` for the Google OAuth redirects to function correctly.*
+Run `php artisan test` from geoBackend with no external database environment overrides. PHPUnit defaults to in-memory SQLite. The GitHub Actions workflow runs the PHP suite against a disposable MySQL database and builds React on pushes and pull requests to main. Never point the tests at a database containing real data.
 
 ### 2. Frontend Setup (React/Vite)
 
@@ -127,6 +107,39 @@ npm run dev
 ```
 
 The frontend will be available at `http://localhost:5173`.
+
+### Frontend tests and container builds
+
+With Node 24 and the frontend dependencies installed, run `npm test` from
+`frontend`. The tests render the React forms and exercise Axios through a fake
+adapter. No database or Google account is needed.
+
+After setting up MySQL and your two application environment files above,
+run these commands in PowerShell from the **GeoDiscover repository root**.
+
+```powershell
+$settings = @('--env-file', 'geoBackend/.env', '--env-file', 'geoBackend/.env.mysql-local', '--env-file', 'frontend/.env')
+docker compose @settings config --quiet
+docker compose @settings build
+docker compose @settings up -d --wait
+docker compose @settings ps
+```
+
+Open [GeoDiscover](http://localhost:8080) and check [Laravel health](http://localhost:8080/up).
+For Google sign-in, add `http://localhost:8080/api/auth/google/callback` as an
+additional redirect URI in Google Cloud. Keep the port 8000 URI for Vite development.
+The public Mapbox token is embedded during the web build. Rebuild after changing it.
+Laravel receives its application key, Google credentials and database password at runtime.
+
+Nginx serves the compiled SPA and sends API and form submissions to PHP-FPM
+at `api:9000`. Laravel applies pending migrations at startup and connects to
+`mysql:3306`. The local stack reuses the database and volume from the standalone
+MySQL setup. To stop only the application and leave MySQL running, use
+`docker compose @settings stop web api`. Do not remove the volume if you need your data.
+
+The GitHub Actions `images` job waits for both test jobs, builds both images
+and checks registration, session handling and collection storage through Nginx
+using a disposable database. It does not publish images or deploy to Azure.
 
 ---
 

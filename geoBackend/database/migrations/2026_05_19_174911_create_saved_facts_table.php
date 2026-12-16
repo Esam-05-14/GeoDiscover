@@ -16,11 +16,11 @@ return new class extends Migration
             $table->foreignId('collection_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->string("city_name");
-            $table->decimal("latitude");
-            $table->decimal("longitude");
+            $table->double("latitude");
+            $table->double("longitude");
             $table->string("fact_title");
             $table->text("fact_snippet");
-            $table->string("photo_url");
+            $table->text("photo_url")->nullable();
             $table->integer("display_order");
             $table->timestamps();
         });

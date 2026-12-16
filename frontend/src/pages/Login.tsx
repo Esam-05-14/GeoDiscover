@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { isAxiosError } from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { apiOrigin } from '../axios';
 import { Globe, Map as MapIcon, Mail, Lock, Eye, Check, User, Compass, Loader2 } from 'lucide-react';
 
 export default function Login({ registering = false }: { registering?: boolean }) {
@@ -26,9 +27,9 @@ export default function Login({ registering = false }: { registering?: boolean }
         setIsSubmitting(true);
         try {
             if (registering) {
-                await register(name.trim(), email.trim().toLowerCase(), password, confirmation);
+                await register(name, email, password, confirmation);
             } else {
-                await login(email.trim().toLowerCase(), password);
+                await login(email, password);
             }
             navigate('/map', { replace: true });
         } catch (err) {
@@ -47,7 +48,7 @@ export default function Login({ registering = false }: { registering?: boolean }
         // In a Laravel Sanctum + Socialite setup, you redirect the window
         // directly to the backend route that initiates the Google OAuth flow.
         // Once authenticated, Laravel will redirect back to your frontend URL.
-        window.location.href = 'http://localhost:8000/api/auth/google/redirect';
+        window.location.href = apiOrigin + '/api/auth/google/redirect';
     };
 
     return (
@@ -84,7 +85,7 @@ export default function Login({ registering = false }: { registering?: boolean }
                         <div className="w-8 h-8 rounded-full border border-yellow-500/50 flex items-center justify-center">
                             <Globe size={16} className="text-[#C9A84C]" />
                         </div>
-                        <span className="font-serif text-[#F5EDD6] tracking-[0.25em] text-sm uppercase">GeoDiscover</span>
+                        <span className="font-serif text-[#F5EDD6] tracking-[0.25em] text-sm uppercase">DiscoverWorld</span>
                     </div>
                     <div className="h-px w-24 bg-gradient-to-r from-transparent via-[#C9A84C] to-transparent mt-3 mb-6 opacity-50"></div>
                     <div className="text-[0.6rem] tracking-[0.15em] text-[#C9A84C]/50 uppercase mb-1">48°51′N · 2°21′E</div>
@@ -144,7 +145,7 @@ export default function Login({ registering = false }: { registering?: boolean }
                         <div className="inline-flex items-center justify-center w-14 h-14 rounded-full border border-[#C9A84C]/40 bg-[#C9A84C]/10 mb-5">
                             <MapIcon size={24} className="text-[#C9A84C]" />
                         </div>
-                        <h2 className="font-serif text-3xl mb-2 text-[#F5EDD6]">{registering ? 'Create an account' : 'Welcome Back'}</h2>
+                        <h2 className="font-serif text-3xl mb-2 text-[#F5EDD6]">{registering ? 'Create an account' : 'Welcome Again'}</h2>
                         <p className="text-sm text-[#F5EDD6]/45">{registering ? 'Save your discoveries in personal collections.' : 'Sign in to continue your journey'}</p>
                         <div className="h-px w-16 mx-auto mt-4 bg-gradient-to-r from-transparent via-[#C9A84C] to-transparent opacity-50"></div>
                     </div>

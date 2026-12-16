@@ -1,6 +1,8 @@
 *.log
 .DS_Store
 .env
+.env.mysql-local
+.env.switch-*
 .env.backup
 .env.production
 .phpactor.json

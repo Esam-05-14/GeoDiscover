@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import axios from '../axios';
+import { signIn, signUp } from '../auth';
 
 // 1. Define the shape of your Laravel User
 export interface User {
@@ -21,7 +22,7 @@ interface AuthContextType {
 }
 
 // 3. Create the context with an undefined default state
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 interface AuthProviderProps {
     children: ReactNode;
@@ -45,17 +46,13 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
         checkUser();
     }, []);
 
-    const authenticate = async (path: '/login' | '/register', data: Record<string, string>) => {
-        await axios.get('/sanctum/csrf-cookie');
-        await axios.post(path, data);
-        const response = await axios.get<User>('/api/user');
-        setUser(response.data);
+    const login = async (email: string, password: string) => {
+        setUser(await signIn(email, password));
     };
 
-    const login = (email: string, password: string) => authenticate('/login', { email, password });
-
-    const register = (name: string, email: string, password: string, confirmation: string) =>
-        authenticate('/register', { name, email, password, password_confirmation: confirmation });
+    const register = async (name: string, email: string, password: string, confirmation: string) => {
+        setUser(await signUp(name, email, password, confirmation));
+    };
 
     const logout = async (): Promise<void> => {
         await axios.post('/logout');

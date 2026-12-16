@@ -1,8 +1,9 @@
 import Axios from 'axios';
 
+export const apiOrigin = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '');
+
 const axios = Axios.create({
-    // Point this directly to your Laravel API
-    baseURL: 'http://localhost:8000',
+    baseURL: apiOrigin,
     headers: {
         'X-Requested-With': 'XMLHttpRequest',
         'Accept': 'application/json'
