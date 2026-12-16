@@ -47,3 +47,23 @@ output "network_interface_id" {
   description = "ID of the VM network interface"
   value       = azurerm_network_interface.geo.id
 }
+
+output "vm_name" {
+  description = "Name of the GeoDiscover virtual machine"
+  value       = azurerm_linux_virtual_machine.geo.name
+}
+
+output "vm_id" {
+  description = "Azure resource ID of the virtual machine"
+  value       = azurerm_linux_virtual_machine.geo.id
+}
+
+output "vm_size" {
+  description = "Selected virtual machine size"
+  value       = azurerm_linux_virtual_machine.geo.size
+}
+
+output "application_url" {
+  description = "Expected application URL after deployment"
+  value       = "http://${azurerm_public_ip.geo.fqdn}"
+}

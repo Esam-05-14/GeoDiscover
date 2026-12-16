@@ -1,0 +1,18 @@
+#cloud-config
+
+package_update: true
+
+packages:
+  - docker.io
+  - docker-compose-v2
+  - curl
+  - ca-certificates
+  - openssl
+
+runcmd:
+  - systemctl enable --now docker
+  - install -d -m 700 /opt/geodiscover
+  - docker --version
+  - docker compose version
+
+final_message: "GeoDiscover infrastructure initialization finished."

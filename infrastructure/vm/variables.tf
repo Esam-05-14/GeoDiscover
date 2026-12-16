@@ -36,3 +36,21 @@ variable "dns_label" {
   description = "Unique DNS label for the public IP"
   type        = string
 }
+
+variable "vm_size" {
+  description = "Azure virtual machine size"
+  type        = string
+  default     = "Standard_B2als_v2"
+}
+
+variable "admin_username" {
+  description = "Administrator username for the Linux VM"
+  type        = string
+  default     = "azureuser"
+}
+
+variable "ssh_public_key_path" {
+  description = "Path to the administrator SSH public key"
+  type        = string
+  default     = "~/.ssh/id_ed25519.pub"
+}
