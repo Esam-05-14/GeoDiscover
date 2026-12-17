@@ -80,6 +80,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Generate a temporary Laravel key
         run: echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - name: Validate production deployment files
+        env:
+          APP_URL: http://example.com
+          APP_HOST: example.com
+          REGISTRY: ghcr.io/example
+        run: |
+          bash -n .github/scripts/deploy.sh
+          docker compose -f compose.production.yaml config --quiet
       - name: Build both images and start the isolated stack
         run: docker compose up --build --wait --wait-timeout 180
       - name: Check React, Laravel and MySQL together
@@ -121,10 +129,12 @@ jobs:
     runs-on: ubuntu-latest
 
     environment: production
+    concurrency: production-vm
 
     permissions:
       contents: read
       id-token: write
+      packages: read
 
     steps:
       - name: Authenticate with Azure
@@ -136,3 +146,43 @@ jobs:
 
       - name: Verify Azure authentication
         run: az account show -o table
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Deploy tested images to Azure VM
+        shell: bash
+        env:
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          VM: ${{ vars.AZURE_VM_NAME }}
+          APP_URL: ${{ vars.APP_URL }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$APP_URL" =~ ^http://[a-zA-Z0-9.-]+$ ]] || { echo "Expected HTTP URL without trailing slash"; exit 1; }
+          cmd="geo-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          target=(--resource-group "$RESOURCE_GROUP" --vm-name "$VM" --name "$cmd")
+          location=$(az vm show -g "$RESOURCE_GROUP" -n "$VM" --query location -o tsv)
+          cleanup() {
+            az vm run-command delete "${target[@]}" --yes --output none || echo "::warning::Could not delete $cmd"
+          }
+          trap cleanup EXIT
+          az vm run-command create "${target[@]}" --location "$location" \
+            --script "$(cat .github/scripts/deploy.sh)" --timeout-in-seconds 900 \
+            --parameters "REGISTRY=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" "IMAGE_TAG=$GITHUB_SHA" \
+              "APP_URL=$APP_URL" "REGISTRY_USER=$GITHUB_ACTOR" "COMPOSE_DATA=$(base64 -w0 compose.production.yaml)" \
+            --protected-parameters "GHCR_TOKEN=$GHCR_TOKEN" --output none
+          result=$(az vm run-command show "${target[@]}" --expand instanceView --query instanceView -o json)
+          if ! jq -e '.executionState == "Succeeded" and .exitCode == 0' <<< "$result"; then
+            jq -r '.executionState, .error, .output' <<< "$result"
+            exit 1
+          fi
+
+      - name: Check public website and Laravel health
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          for path in / /up; do
+            curl -fsS --max-time 10 --retry 5 --retry-all-errors --retry-delay 3 "$APP_URL$path" -o /dev/null
+          done

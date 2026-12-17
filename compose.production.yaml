@@ -1,0 +1,60 @@
+name: geodiscover
+services:
+  mysql:
+    restart: unless-stopped
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: geodiscover
+      MYSQL_USER: geo
+      MYSQL_PASSWORD: ${GEO_MYSQL_PASSWORD:?Missing VM database credentials}
+      MYSQL_ROOT_PASSWORD: ${GEO_MYSQL_ROOT_PASSWORD:?Missing VM database credentials}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -ugeo geodiscover -e 'SELECT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  api:
+    restart: unless-stopped
+    image: ${REGISTRY:?}/geodiscover-api:sha-${IMAGE_TAG:?}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY:?Set Laravel APP_KEY}
+      APP_URL: ${APP_URL:?}
+      FRONTEND_URL: ${APP_URL:?}
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: geodiscover
+      DB_USERNAME: geo
+      DB_PASSWORD: ${GEO_MYSQL_PASSWORD:?Missing VM database credentials}
+      SESSION_DRIVER: database
+      SESSION_COOKIE: geodiscover_docker_session
+      SANCTUM_STATEFUL_DOMAINS: ${APP_HOST:?}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${APP_URL:?}/api/auth/google/callback
+    command: ["sh", "-ec", "php artisan migrate --force && exec php-fpm -F"]
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  web:
+    restart: unless-stopped
+    image: ${REGISTRY:?}/geodiscover-web:sha-${IMAGE_TAG:?}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+
+volumes:
+  mysql-data:

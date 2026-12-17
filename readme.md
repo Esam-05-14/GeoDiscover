@@ -139,7 +139,7 @@ MySQL setup. To stop only the application and leave MySQL running, use
 
 The GitHub Actions `images` job waits for both test jobs, builds both images
 and checks registration, session handling and collection storage through Nginx
-using a disposable database. It does not publish images or deploy to Azure.
+using a disposable database. Pushes to main publish both images to GHCR with the commit SHA. The production job uses Azure OIDC and Managed Run Command to deploy them and check / and /up. The Azure identity needs VM read access and permission to create, read and delete managed Run Commands. Back up /opt/geodiscover/.env securely alongside the MySQL data. This file holds the generated Laravel key and database passwords. On the VM, run docker compose --env-file .env --env-file release.env ps from /opt/geodiscover to inspect the stack. Configure HTTPS before using real credentials.
 
 ---
 
