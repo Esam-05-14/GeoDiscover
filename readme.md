@@ -59,6 +59,18 @@ Provision with `tofu apply`. Review the changes before confirming. Run `tofu out
 
 The VM generates the Laravel key and MySQL passwords once in `/opt/geodiscover/.env`. Back up this file securely alongside a database dump. If using Google sign-in, supply `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in that private file, register the HTTPS origin followed by `/api/auth/google/callback` with Google and redeploy.
 
+### Google sign-in on the existing Azure VM
+
+In [Google Auth Platform](https://console.cloud.google.com/auth/clients), open the Web application client matching the client ID in the ignored `geoBackend/.env`. Keep the local callbacks and add this authorized redirect URI exactly:
+
+```text
+https://geodiscover-esam.denmarkeast.cloudapp.azure.com/api/auth/google/callback
+```
+
+With the production HTTPS deployment confirmed and no active rollout, run `az login`, select the VM subscription, then run `python infrastructure/vm/setup_google.py` from the repository root. This one-time helper targets the existing GeoDiscover VM and requires Python 3 and Azure CLI. It passes only the Google client ID and secret as protected parameters, updates the private VM environment file, starts the API with the updated settings and checks the Google redirect. Repeat after rotating credentials. Keep secrets out of Git and frontend variables.
+
+Test in a private window using a Google account whose email is not already registered with a password. After consent, verify that the map loads and the session survives refresh. Existing password accounts are deliberately kept separate.
+
 ### Demonstrate a release
 
 1. Open the HTTPS site, create a collection called Cloud Demo and refresh to confirm the database read.
