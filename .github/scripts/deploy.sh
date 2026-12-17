@@ -22,12 +22,18 @@ if [[ ! -e .env ]]; then
     mv .env.new .env
 fi
 printf '%s' "$COMPOSE_DATA" | base64 -d > compose.next.yaml
-printf 'REGISTRY=%s\nIMAGE_TAG=%s\nAPP_URL=%s\nAPP_HOST=%s\n' \
-    "$REGISTRY" "$IMAGE_TAG" "$APP_URL" "$APP_HOST" > release.next.env
+# A changed bind path makes Compose recreate Caddy when its configuration changes.
+printf '%s' "${CADDY_DATA:?}" | base64 -d > Caddyfile.next
+CADDY_FILE="./Caddyfile.$(sha256sum Caddyfile.next | cut -d' ' -f1)"
+mv Caddyfile.next "$CADDY_FILE"
+printf 'CADDY_FILE=%s\nREGISTRY=%s\nIMAGE_TAG=%s\nAPP_URL=%s\nAPP_HOST=%s\n' \
+    "$CADDY_FILE" "$REGISTRY" "$IMAGE_TAG" "$APP_URL" "$APP_HOST" > release.next.env
 compose=(docker compose --env-file .env --env-file release.next.env -f compose.next.yaml)
 "${compose[@]}" config --quiet
 "${compose[@]}" pull --quiet
 "${compose[@]}" up -d --wait --wait-timeout 240
-curl -fsS --retry 10 --retry-all-errors --retry-delay 2 --max-time 5 http://localhost/up -o /dev/null
+# Allow time for certificate issuance and verify the hostname even over loopback.
+curl -fsS --resolve "$APP_HOST:443:127.0.0.1" --retry 40 --retry-all-errors \
+    --retry-delay 3 --max-time 8 "$APP_URL/up" -o /dev/null
 mv compose.next.yaml compose.yaml
 mv release.next.env release.env

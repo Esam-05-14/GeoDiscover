@@ -34,6 +34,7 @@ services:
       DB_DATABASE: geodiscover
       DB_USERNAME: geo
       DB_PASSWORD: ${GEO_MYSQL_PASSWORD:?Missing VM database credentials}
+      SESSION_SECURE_COOKIE: "true"
       SESSION_DRIVER: database
       SESSION_COOKIE: geodiscover_docker_session
       SANCTUM_STATEFUL_DOMAINS: ${APP_HOST:?}
@@ -53,8 +54,23 @@ services:
     depends_on:
       api:
         condition: service_healthy
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_started
+    environment:
+      APP_HOST: ${APP_HOST:?}
     ports:
       - "80:80"
+      - "443:443"
+    volumes:
+      - "${CADDY_FILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro"
+      - caddy-data:/data
+      - caddy-config:/config
 
 volumes:
   mysql-data:
+  caddy-data:
+  caddy-config:

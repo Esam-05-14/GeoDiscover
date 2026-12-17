@@ -82,12 +82,13 @@ jobs:
         run: echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
       - name: Validate production deployment files
         env:
-          APP_URL: http://example.com
+          APP_URL: https://example.com
           APP_HOST: example.com
           REGISTRY: ghcr.io/example
         run: |
           bash -n .github/scripts/deploy.sh
           docker compose -f compose.production.yaml config --quiet
+          docker run --rm -e APP_HOST -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Build both images and start the isolated stack
         run: docker compose up --build --wait --wait-timeout 180
       - name: Check React, Laravel and MySQL together
@@ -160,7 +161,8 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$APP_URL" =~ ^http://[a-zA-Z0-9.-]+$ ]] || { echo "Expected HTTP URL without trailing slash"; exit 1; }
+          [[ "$APP_URL" =~ ^https?://[a-zA-Z0-9.-]+$ ]] || { echo "Expected HTTP or HTTPS origin without trailing slash"; exit 1; }
+          APP_URL="https://${APP_URL#*://}"
           cmd="geo-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           target=(--resource-group "$RESOURCE_GROUP" --vm-name "$VM" --name "$cmd")
           location=$(az vm show -g "$RESOURCE_GROUP" -n "$VM" --query location -o tsv)
@@ -171,7 +173,7 @@ jobs:
           az vm run-command create "${target[@]}" --location "$location" \
             --script "$(cat .github/scripts/deploy.sh)" --timeout-in-seconds 900 \
             --parameters "REGISTRY=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" "IMAGE_TAG=$GITHUB_SHA" \
-              "APP_URL=$APP_URL" "REGISTRY_USER=$GITHUB_ACTOR" "COMPOSE_DATA=$(base64 -w0 compose.production.yaml)" \
+              "APP_URL=$APP_URL" "REGISTRY_USER=$GITHUB_ACTOR" "CADDY_DATA=$(base64 -w0 Caddyfile)" "COMPOSE_DATA=$(base64 -w0 compose.production.yaml)" \
             --protected-parameters "GHCR_TOKEN=$GHCR_TOKEN" --output none
           result=$(az vm run-command show "${target[@]}" --expand instanceView --query instanceView -o json)
           if ! jq -e '.executionState == "Succeeded" and .exitCode == 0' <<< "$result"; then
@@ -183,6 +185,11 @@ jobs:
         env:
           APP_URL: ${{ vars.APP_URL }}
         run: |
+          APP_URL="https://${APP_URL#*://}"
+          redirect=$(curl -fsS --max-time 10 -o /dev/null -w '%{redirect_url}' "http://${APP_URL#*://}/up")
+          test "$redirect" = "$APP_URL/up"
           for path in / /up; do
-            curl -fsS --max-time 10 --retry 5 --retry-all-errors --retry-delay 3 "$APP_URL$path" -o /dev/null
+            status=$(curl -fsS --max-time 10 --retry 5 --retry-all-errors --retry-delay 3 "$APP_URL$path" -o /dev/null -w '%{http_code}')
+            echo "$path returned $status"
+            test "$status" = 200
           done

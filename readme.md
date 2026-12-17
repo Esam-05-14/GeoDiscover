@@ -1,7 +1,91 @@
+# GeoDiscover
 
-# GeoDiscover 🌍 🧭
+Explore landmarks on a map and save discoveries to personal collections. React serves the interface, Laravel handles sessions and collection requests, and MySQL stores the data.
 
-GeoDiscover is a full-stack, interactive map exploration application that allows users to navigate the globe, discover historical landmarks, and curate personal scrapbooks of their geographical findings. Built with a premium vintage-explorer aesthetic, the app features a highly responsive, glass-morphic UI, dynamic data fetching from Wikipedia, and seamless Google authentication.
+## Azure deployment
+
+A single Ubuntu VM keeps the application and database on one host. Azure manages the physical infrastructure, virtual network and public IP. We maintain the guest OS, containers, certificates and backups. This keeps the demo simple, but a VM failure affects every service.
+
+```mermaid
+flowchart TD
+    T[OpenTofu] -->|Provision| VM[Azure Ubuntu VM]
+    G[Push to main] --> CI[GitHub Actions]
+    CI -->|Test and publish| R[GitHub Container Registry]
+    CI -->|OIDC and Managed Run Command| VM
+    VM --> D[deploy.sh]
+    R -->|Commit-tagged images| D
+    D -->|Docker Compose| C
+    B[Browser] -->|Azure DNS and public IP| N[Network security group]
+    N -->|TCP 80 and 443| C[Caddy]
+    C -->|HTTP 80| W[Nginx and React]
+    W -->|FastCGI 9000| A[Laravel]
+    A -->|TCP 3306| M[MySQL]
+    M --> V[Docker volume on VM disk]
+```
+
+Caddy redirects HTTP to HTTPS and manages certificates in a persistent volume. Only Caddy publishes ports. Nginx serves the frontend and passes the original HTTPS status to PHP. Laravel sets secure session cookies. MySQL remains on the Compose network.
+
+### Provision once
+
+Use Azure CLI, OpenTofu 1.8 or later, an Azure subscription with resource creation access and an SSH public key. From the repository root in PowerShell, run the following setup. Choose an available DNS label and check your region, VM quota and key path in the variables file. Keep existing settings if already provisioned.
+
+```powershell
+az login
+az account set --subscription "<subscription-id>"
+$env:ARM_SUBSCRIPTION_ID = az account show --query id -o tsv
+Set-Location infrastructure/vm
+if (!(Test-Path terraform.tfvars)) { Copy-Item terraform.tfvars.example terraform.tfvars }
+notepad terraform.tfvars
+tofu init
+tofu plan
+```
+
+Provision with `tofu apply`. Review the changes before confirming. Run `tofu output` for the VM, resource group and hostname. Cloud-init installs Docker and Compose. Wait for initialization and public DNS resolution before deploying. Keep state, private keys and real variable files outside Git.
+
+### Configure delivery
+
+1. In Microsoft Entra, add a GitHub federated credential to the deployment app for `repo:Esam-05-14/GeoDiscover:environment:production`. Substitute your own repository for a fork. Scope permissions to reading the VM and managing its Run Commands. These commands run as root.
+2. In GitHub, restrict the `production` environment to `main`. Set its variables using the table below. Set the public `VITE_MAPBOX_TOKEN` as a repository variable for the image build. Allow the workflow to publish and read both GHCR packages.
+3. Push a small change to `main`. Pull requests run tests and the Compose smoke test. A push also publishes both images tagged with the commit SHA. The deploy job signs in via OIDC and runs [deploy.sh](.github/scripts/deploy.sh) using Azure Managed Run Command.
+
+| Production variable | Source |
+| --- | --- |
+| `AZURE_CLIENT_ID` | Deployment application client ID |
+| `AZURE_TENANT_ID` | Entra directory ID |
+| `AZURE_SUBSCRIPTION_ID` | Subscription containing the VM |
+| `AZURE_RESOURCE_GROUP` | OpenTofu output `resource_group_name` |
+| `AZURE_VM_NAME` | OpenTofu output `vm_name` |
+| `APP_URL` | `https://` plus `public_dns_name`, without a trailing slash. The workflow also upgrades an existing HTTP value. |
+
+The VM generates the Laravel key and MySQL passwords once in `/opt/geodiscover/.env`. Back up this file securely alongside a database dump. If using Google sign-in, supply `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in that private file, register the HTTPS origin followed by `/api/auth/google/callback` with Google and redeploy.
+
+### Demonstrate a release
+
+1. Open the HTTPS site, create a collection called Cloud Demo and refresh to confirm the database read.
+2. Change a visible React heading, commit and push to main. Show the new Actions run and the commit SHA. The workflow checks the HTTP redirect and expects HTTPS 200 on both `/` and `/up`.
+3. Refresh the page and show both the new heading and the original collection. The named MySQL volume survives container replacement. It does not survive deletion of the VM disk.
+4. For provisioning evidence, show the Azure resource group alongside `tofu output`. Avoid displaying secrets or raw state.
+
+For troubleshooting, run these commands as root through Azure Run Command. On a failed first release, use `release.next.env` and add `-f compose.next.yaml` before the subcommand. A failed health check marks the deployment failed without automatically rolling back.
+
+```bash
+cd /opt/geodiscover
+docker compose --env-file .env --env-file release.env ps
+docker compose --env-file .env --env-file release.env logs --tail 40 caddy web api
+```
+
+### Cost and cleanup
+
+The example uses a Standard_B2als_v2 VM in Denmark East, a 32 GiB Standard SSD and a static Standard IPv4 address. For a four-hour demo, budget four hours of compute plus disk and IP charges for their full lifetime and any billable outbound traffic. Check subscription pricing in Azure Cost Management. Deallocate between sessions to stop compute charges. Disk and IP charges can continue.
+
+```powershell
+az vm deallocate -g geodiscover-vm-rg -n geodiscover-vm
+az vm start -g geodiscover-vm-rg -n geodiscover-vm
+```
+
+For permanent cleanup, back up data first, then review and confirm `tofu destroy` from `infrastructure/vm` using the original state. This removes the managed VM and its local storage.
+
+---
 
 ## ✨ Features
 
@@ -139,7 +223,7 @@ MySQL setup. To stop only the application and leave MySQL running, use
 
 The GitHub Actions `images` job waits for both test jobs, builds both images
 and checks registration, session handling and collection storage through Nginx
-using a disposable database. Pushes to main publish both images to GHCR with the commit SHA. The production job uses Azure OIDC and Managed Run Command to deploy them and check / and /up. The Azure identity needs VM read access and permission to create, read and delete managed Run Commands. Back up /opt/geodiscover/.env securely alongside the MySQL data. This file holds the generated Laravel key and database passwords. On the VM, run docker compose --env-file .env --env-file release.env ps from /opt/geodiscover to inspect the stack. Configure HTTPS before using real credentials.
+using a disposable database. See [Azure deployment](#azure-deployment) for the release steps.
 
 ---
 

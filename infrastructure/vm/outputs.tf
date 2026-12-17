@@ -65,5 +65,5 @@ output "vm_size" {
 
 output "application_url" {
   description = "Expected application URL after deployment"
-  value       = "http://${azurerm_public_ip.geo.fqdn}"
+  value       = "https://${azurerm_public_ip.geo.fqdn}"
 }
