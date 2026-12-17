@@ -66,13 +66,33 @@ The VM generates the Laravel key and MySQL passwords once in `/opt/geodiscover/.
 3. Refresh the page and show both the new heading and the original collection. The named MySQL volume survives container replacement. It does not survive deletion of the VM disk.
 4. For provisioning evidence, show the Azure resource group alongside `tofu output`. Avoid displaying secrets or raw state.
 
-For troubleshooting, run these commands as root through Azure Run Command. On a failed first release, use `release.next.env` and add `-f compose.next.yaml` before the subcommand. A failed health check marks the deployment failed without automatically rolling back.
+### Automatic rollback
+
+The VM keeps the last confirmed Compose file and release settings in `/opt/geodiscover`. The two application images use the Git commit SHA as their tag. Keep the previous images and hashed Caddyfile on disk until the next deployment succeeds.
+
+| Stage | What happens on failure |
+| --- | --- |
+| Configuration validation or image pull | The running containers stay in place. |
+| Container startup or local HTTPS checks | [release.py](.github/scripts/release.py) starts the saved configuration and checks the previous site through Caddy. |
+| Public redirect or HTTPS checks | GitHub requests recovery through a second Azure Run Command. The job stays red even when recovery succeeds. |
+| All checks pass | GitHub confirms the SHA. The candidate files replace the saved configuration for the next release. |
+
+Recovery reuses the same MySQL volume, Laravel key and certificate storage. It does not reverse database migrations. Use backward-compatible schema changes and back up the database before destructive changes. MySQL and Caddy use shared image tags, so the rollback guarantee is limited to the application configuration and available commit-tagged images.
+
+For a safe demo, run `python -B .github/scripts/test_release.py -v` with Python 3.11 or newer from the repository root. The tests simulate Docker and HTTP failures in a temporary directory. Show how a failed startup restores the previous SHA and still reports an error.
+
+### Inspect a failed deployment
+
+Use Azure Run Command as root. Compare the saved SHA with the image tags in the running stack. A cancelled workflow or unavailable Azure control plane can leave a candidate running without confirmation. On a first deployment there is no previous release to restore. Inspect that candidate with `docker compose --env-file .env --env-file release.next.env -f compose.next.yaml ps`.
 
 ```bash
 cd /opt/geodiscover
+grep '^IMAGE_TAG=' release.env
 docker compose --env-file .env --env-file release.env ps
 docker compose --env-file .env --env-file release.env logs --tail 40 caddy web api
 ```
+
+If the candidate is still running and the saved release is healthy, wait until the pipeline has stopped. Check the SHA in `release.next.env`, then run `python3 release.py rollback <candidate-sha>` with that SHA from the VM directory. Verify the website and the saved collection. If recovery fails, inspect the logs and deploy a corrected commit. Never remove the database volume during recovery.
 
 ### Cost and cleanup
 

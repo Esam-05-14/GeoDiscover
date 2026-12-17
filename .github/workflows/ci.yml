@@ -87,6 +87,7 @@ jobs:
           REGISTRY: ghcr.io/example
         run: |
           bash -n .github/scripts/deploy.sh
+          python3 .github/scripts/test_release.py
           docker compose -f compose.production.yaml config --quiet
           docker run --rm -e APP_HOST -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Build both images and start the isolated stack
@@ -152,7 +153,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Deploy tested images to Azure VM
+      - name: Deploy, verify public HTTPS and confirm or roll back
         shell: bash
         env:
           RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
@@ -163,33 +164,43 @@ jobs:
           set -euo pipefail
           [[ "$APP_URL" =~ ^https?://[a-zA-Z0-9.-]+$ ]] || { echo "Expected HTTP or HTTPS origin without trailing slash"; exit 1; }
           APP_URL="https://${APP_URL#*://}"
-          cmd="geo-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          target=(--resource-group "$RESOURCE_GROUP" --vm-name "$VM" --name "$cmd")
           location=$(az vm show -g "$RESOURCE_GROUP" -n "$VM" --query location -o tsv)
           cleanup() {
             az vm run-command delete "${target[@]}" --yes --output none || echo "::warning::Could not delete $cmd"
           }
-          trap cleanup EXIT
-          az vm run-command create "${target[@]}" --location "$location" \
-            --script "$(cat .github/scripts/deploy.sh)" --timeout-in-seconds 900 \
+          run_vm() (
+            set -euo pipefail
+            cmd="geo-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$1"
+            shift
+            target=(--resource-group "$RESOURCE_GROUP" --vm-name "$VM" --name "$cmd")
+            trap cleanup EXIT
+            az vm run-command create "${target[@]}" --location "$location" \
+              --timeout-in-seconds 1200 --output none "$@"
+            result=$(az vm run-command show "${target[@]}" --expand instanceView --query instanceView -o json)
+            jq -r '.output // empty' <<< "$result"
+            if ! jq -e '.executionState == "Succeeded" and .exitCode == 0' <<< "$result"; then
+              jq -r '.executionState, .error' <<< "$result"
+              exit 1
+            fi
+          )
+          run_vm deploy --script "$(cat .github/scripts/deploy.sh)" \
             --parameters "REGISTRY=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" "IMAGE_TAG=$GITHUB_SHA" \
-              "APP_URL=$APP_URL" "REGISTRY_USER=$GITHUB_ACTOR" "CADDY_DATA=$(base64 -w0 Caddyfile)" "COMPOSE_DATA=$(base64 -w0 compose.production.yaml)" \
-            --protected-parameters "GHCR_TOKEN=$GHCR_TOKEN" --output none
-          result=$(az vm run-command show "${target[@]}" --expand instanceView --query instanceView -o json)
-          if ! jq -e '.executionState == "Succeeded" and .exitCode == 0' <<< "$result"; then
-            jq -r '.executionState, .error, .output' <<< "$result"
+              "APP_URL=$APP_URL" "REGISTRY_USER=$GITHUB_ACTOR" "CADDY_DATA=$(base64 -w0 Caddyfile)" \
+              "RELEASE_DATA=$(base64 -w0 .github/scripts/release.py)" "COMPOSE_DATA=$(base64 -w0 compose.production.yaml)" \
+            --protected-parameters "GHCR_TOKEN=$GHCR_TOKEN"
+          check_public() {
+            redirect=$(curl -fsS --max-time 10 --retry 3 --retry-all-errors -o /dev/null -w '%{redirect_url}' "http://${APP_URL#*://}/up") || return 1
+            test "$redirect" = "$APP_URL/up" || return 1
+            for path in / /up; do
+              status=$(curl -fsS --max-time 10 --retry 5 --retry-all-errors --retry-delay 3 "$APP_URL$path" -o /dev/null -w '%{http_code}') || return 1
+              echo "$path returned $status"
+              test "$status" = 200 || return 1
+            done
+          }
+          if check_public; then
+            run_vm confirm --script "cd /opt/geodiscover && python3 release.py confirm $GITHUB_SHA"
+          else
+            echo "::error::Public checks failed. Requesting the previous release."
+            run_vm rollback --script "cd /opt/geodiscover && python3 release.py rollback $GITHUB_SHA"
             exit 1
           fi
-
-      - name: Check public website and Laravel health
-        env:
-          APP_URL: ${{ vars.APP_URL }}
-        run: |
-          APP_URL="https://${APP_URL#*://}"
-          redirect=$(curl -fsS --max-time 10 -o /dev/null -w '%{redirect_url}' "http://${APP_URL#*://}/up")
-          test "$redirect" = "$APP_URL/up"
-          for path in / /up; do
-            status=$(curl -fsS --max-time 10 --retry 5 --retry-all-errors --retry-delay 3 "$APP_URL$path" -o /dev/null -w '%{http_code}')
-            echo "$path returned $status"
-            test "$status" = 200
-          done

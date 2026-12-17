@@ -31,9 +31,5 @@ printf 'CADDY_FILE=%s\nREGISTRY=%s\nIMAGE_TAG=%s\nAPP_URL=%s\nAPP_HOST=%s\n' \
 compose=(docker compose --env-file .env --env-file release.next.env -f compose.next.yaml)
 "${compose[@]}" config --quiet
 "${compose[@]}" pull --quiet
-"${compose[@]}" up -d --wait --wait-timeout 240
-# Allow time for certificate issuance and verify the hostname even over loopback.
-curl -fsS --resolve "$APP_HOST:443:127.0.0.1" --retry 40 --retry-all-errors \
-    --retry-delay 3 --max-time 8 "$APP_URL/up" -o /dev/null
-mv compose.next.yaml compose.yaml
-mv release.next.env release.env
+printf '%s' "${RELEASE_DATA:?}" | base64 -d > release.py
+python3 release.py deploy
