@@ -282,7 +282,7 @@ export default function MapExplorer() {
                         <Globe size={14} color="#C9A84C" />
                     </div>
                     {/* Hidden on mobile to save space */}
-                    <span className="font-serif text-sm tracking-[0.2em] uppercase text-[#F5EDD6] hidden md:block">GeoDiscover</span>
+                    <span className="font-serif text-sm tracking-[0.2em] uppercase text-[#F5EDD6] hidden md:block">HistoryDiscover</span>
                 </div>
 
                 {/* SEARCH BAR */}
